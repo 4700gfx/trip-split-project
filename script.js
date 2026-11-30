@@ -160,7 +160,10 @@ const elements = {
 	shareSummaryText: document.querySelector('#shareSummaryText'),
 	shareCopyButton: document.querySelector('#shareCopyBtn'),
 	shareCopiedBadge: document.querySelector('#shareCopiedBadge'),
-	shareFallbackWarning: document.querySelector('#shareFallbackWarning')
+	shareFallbackWarning: document.querySelector('#shareFallbackWarning'),
+	balancesCardsGrid: document.querySelector('#balancesCardsGrid'),
+	balancesSubtitle: document.querySelector('#balancesSubtitle'),
+	balancesSumBadge: document.querySelector('#balancesSumBadge')
 };
 
 const CATEGORY_BAR_COLORS = [
@@ -212,10 +215,7 @@ function removePerson(personId) {
 		'Unknown';
 
 	//Checcking if the Person has a Balance
-	const balanceCount = stateObj.expenses.filter(
-		(expense) =>
-			expense.splitBetween.includes(personId) || expense.paidBy === personId
-	).length;
+	const balanceCount = countExpensesFor(personId);
 
 	if (balanceCount > 0) {
 		//Returns if there is no Balance
@@ -719,6 +719,87 @@ function renderBalances(balances) {
 	elements.expensesSidebarBalanceSum.textContent = `sums to ${displaySum.toFixed(2)}`;
 }
 
+function renderBalanceCards(balances) {
+	const payer = computeSummary().paidByPerson;
+	const ownShare = computeOwnShares();
+
+	console.log(ownShare);
+
+	const balancesArr = Array.from(balances, ([id, balance]) => ({
+		id,
+		name:
+			stateObj.members.find((person) => person.id === id)?.name || 'Unknown',
+		balance
+	}));
+
+	const sortedBalanceArr = [...balancesArr].sort(
+		(a, b) => b.balance - a.balance
+	);
+
+	console.log(sortedBalanceArr);
+
+	const cardBalanceHTML = sortedBalanceArr
+		.map((card) => {
+			let statusLabel;
+			let statusPillClasses;
+			let statusTextClass;
+			let balanceText;
+
+			if (card.balance > 0.005) {
+				statusLabel = 'is owed';
+				statusPillClasses = 'bg-emerald-50 text-emerald-700';
+				statusTextClass = 'text-emerald-700';
+				balanceText = `+${formatMoney(Math.abs(card.balance))}`;
+			} else if (card.balance < -0.005) {
+				statusLabel = 'owes';
+				statusPillClasses = 'bg-red-50 text-red-700';
+				statusTextClass = 'text-red-600';
+				balanceText = `-${formatMoney(Math.abs(card.balance))}`;
+			} else {
+				statusLabel = 'settled';
+				statusPillClasses = 'bg-slate-100 text-slate-500';
+				statusTextClass = 'text-slate-400';
+				balanceText = `${formatMoney(0)}`;
+			}
+
+			return `<div
+							data-person="${card.id}"
+							class="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col gap-4"
+						>
+							<div class="flex items-center justify-between gap-3">
+								<span class="flex items-center gap-2 min-w-0">
+									<span
+										class="shrink-0 w-8 h-8 rounded-full bg-slate-400 text-white text-sm flex items-center justify-center font-semibold"
+										>${card.name[0].toUpperCase()}</span
+									>
+									<span class="font-medium truncate">${card.name}</span>
+								</span>
+								<span class="shrink-0 text-xs font-medium px-2 py-0.5 rounded-full ${statusPillClasses}"
+									>${statusLabel}</span
+								>
+							</div>
+							<p class="text-3xl font-bold tabular-nums ${statusTextClass}">${balanceText}</p>
+							<dl class="flex flex-col gap-1.5 text-sm border-t border-slate-100 pt-3">
+								<div class="flex justify-between">
+									<dt class="text-slate-500">Paid out</dt>
+									<dd class="font-medium tabular-nums">${formatMoney(payer[card.id] ?? 0)}</dd>
+								</div>
+								<div class="flex justify-between">
+									<dt class="text-slate-500">Own share</dt>
+									<dd class="font-medium tabular-nums">${formatMoney(ownShare[card.id] ?? 0)}</dd>
+								</div>
+								<div class="flex justify-between">
+									<dt class="text-slate-500">Expenses</dt>
+									<dd class="font-medium tabular-nums">${countExpensesFor(card.id)}</dd>
+								</div>
+							</dl>
+						</div>`;
+		})
+		.join('');
+
+	elements.balancesCardsGrid.innerHTML = cardBalanceHTML;
+}
+
 /* ==================== TRIP-7: SETTLE-UP ALGORITHM ==================== */
 
 function computeSettlements(balancesMap) {
@@ -1002,7 +1083,7 @@ function buildShareText() {
 
 	//Header Lines
 	lines.push(
-		`${initalCapString(stateObj.tripName) || 'Untitled Trip'} - ${expenseCount} ${pluralize(expenseCount, 'expense', 'expenses')} - ${memberCount} ${pluralize(memberCount, 'person', 'people')}`
+		`${initalCapString(stateObj.tripName) || 'Untitled Trip'} — ${expenseCount} ${pluralize(expenseCount, 'expense', 'expenses')} — ${memberCount} ${pluralize(memberCount, 'person', 'people')}`
 	);
 
 	lines.push(
@@ -1022,21 +1103,21 @@ function buildShareText() {
 			lines.push(`  ${memberName} ${formatMoney(paid)}`)
 		);
 
-	lines.push(' ');
+	lines.push('');
 
 	lines.push('SETTLE UP');
 
 	if (payments.length === 0) {
-		lines.push('Everyone is Square');
+		lines.push('  Everyone is Square');
 	} else {
 		payments.forEach((payment) => {
 			//Finding Names based on the IDs in the payment array
-			const fromName = stateObj.members.find(
-				(member) => member.id === payment.from
-			).name;
-			const toName = stateObj.members.find(
-				(member) => member.id === payment.to
-			).name;
+			const fromName =
+				stateObj.members.find((member) => member.id === payment.from)?.name ??
+				'Unknown';
+			const toName =
+				stateObj.members.find((member) => member.id === payment.to)?.name ??
+				'Unkown';
 			lines.push(`  ${fromName} → ${toName} ${formatMoney(payment.amount)}`);
 		});
 	}
@@ -1085,6 +1166,7 @@ function renderAll() {
 	renderSettleUp(balances);
 	renderSummary();
 	renderSharePreview();
+	renderBalanceCards(balances);
 }
 
 /* ==================== RENDER ORCHESTRATION ==================== */
@@ -1241,7 +1323,11 @@ function hideMemberWarning() {
 
 function initalCapString(name) {
 	if (!name) return;
-	return name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
+	return name
+		.toLowerCase()
+		.split(' ')
+		.map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+		.join(' ');
 }
 
 function formatMoney(amount) {
@@ -1355,7 +1441,6 @@ function resetExpenseForm() {
 }
 
 function syncSplitUI() {
-	console.log('sync', elements.splitCustomRadio.checked ? 'custom' : 'equal');
 	const isCustom = elements.splitCustomRadio.checked;
 	const amountInputs = elements.addExpenseSplitRows.querySelectorAll(
 		'.split-person-amount'
@@ -1430,6 +1515,34 @@ function updateSplitPreview() {
 			elements.expenseShortfallRow.classList.remove('hidden');
 		}
 	}
+}
+
+function computeOwnShares() {
+	//Creating Empty Object from Members and Setting to 0
+	const memberShares = Object.fromEntries(
+		stateObj.members.map((member) => [member.id, 0])
+	);
+
+	//Looping Over Expenses to Total Up MemberShares
+	stateObj.expenses.forEach((expense) => {
+		//Getting Shares from Expenses
+		const expenseShares = splitCalculator.getShares(expense);
+
+		//Looping through Each Expense to Add
+		expense.splitBetween.forEach(
+			(personId) => (memberShares[personId] += expenseShares[personId] ?? 0)
+		);
+	});
+	return memberShares;
+}
+
+function countExpensesFor(personId) {
+	const expenseCount = stateObj.expenses.filter(
+		(expense) =>
+			expense.paidBy === personId || expense.splitBetween.includes(personId)
+	).length;
+
+	return expenseCount;
 }
 
 /* ==================== EVENT WIRING ==================== */
