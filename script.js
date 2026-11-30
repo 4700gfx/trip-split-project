@@ -994,24 +994,16 @@ function renderCategoryBars(totalPerCategory, total) {
 function buildShareText() {
 	const summary = computeSummary();
 	const balances = computeBalances();
-	const payments = computeSettlements(computeBalances());
+	const payments = computeSettlements(balances);
 	const memberCount = stateObj.members.length;
 	const expenseCount = stateObj.expenses.length;
 
 	const lines = [];
 
-	console.log(balances);
-
 	//Header Lines
 	lines.push(
-		`${stateObj.tripName.toUpperCase() || 'Untitled Trip'} - ${expenseCount}`
+		`${initalCapString(stateObj.tripName) || 'Untitled Trip'} - ${expenseCount} ${pluralize(expenseCount, 'expense', 'expenses')} - ${memberCount} ${pluralize(memberCount, 'person', 'people')}`
 	);
-
-	lines.push(
-		`${pluralize(expenseCount, 'expense', 'expenses')}, ${memberCount}`
-	);
-
-	lines.push(`${pluralize(memberCount, 'person', 'people')}`);
 
 	lines.push(
 		`Total ${formatMoney(summary.total)} · ${formatMoney(summary.perHead)} per head`
@@ -1027,11 +1019,12 @@ function buildShareText() {
 		}))
 		.sort((a, b) => b.paid - a.paid)
 		.forEach(({ memberName, paid }) =>
-			lines.push(`${memberName} ${formatMoney(paid)}`)
+			lines.push(`  ${memberName} ${formatMoney(paid)}`)
 		);
 
-	lines.push('SETTLE UP');
 	lines.push(' ');
+
+	lines.push('SETTLE UP');
 
 	if (payments.length === 0) {
 		lines.push('Everyone is Square');
@@ -1044,7 +1037,7 @@ function buildShareText() {
 			const toName = stateObj.members.find(
 				(member) => member.id === payment.to
 			).name;
-			lines.push(`${fromName} to ${toName} ${formatMoney(payment.amount)}`);
+			lines.push(`  ${fromName} → ${toName} ${formatMoney(payment.amount)}`);
 		});
 	}
 
@@ -1115,6 +1108,7 @@ function handleTripNameInput() {
 	const typedTripName = elements.tripName.value.trim();
 	stateObj.tripName = !typedTripName ? 'My Trip' : typedTripName;
 	elements.tripNameBadge.textContent = stateObj.tripName;
+	renderSharePreview();
 }
 
 function handleSplitTypeChange() {
