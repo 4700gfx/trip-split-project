@@ -180,6 +180,27 @@ const CATEGORY_BAR_COLORS = [
 	'bg-gradient-to-r from-sky-500 to-sky-400'
 ];
 
+//Avatar colours: each person keeps the same colour everywhere in the app
+const AVATAR_COLORS = [
+	'bg-indigo-500',
+	'bg-violet-500',
+	'bg-teal-500',
+	'bg-sky-500',
+	'bg-rose-500',
+	'bg-amber-500'
+];
+
+//Category pill colours (full class names so the Tailwind CDN can see them)
+const CATEGORY_PILL_CLASSES = {
+	general: 'bg-slate-100 text-slate-600',
+	lodging: 'bg-violet-50 text-violet-700',
+	food: 'bg-amber-50 text-amber-700',
+	transport: 'bg-sky-50 text-sky-700',
+	activities: 'bg-teal-50 text-teal-700',
+	shopping: 'bg-rose-50 text-rose-700',
+	other: 'bg-slate-100 text-slate-600'
+};
+
 let copiedTimer = null;
 
 /* ==================== TRIP-2: MEMBERS ==================== */
@@ -192,15 +213,13 @@ function addPerson(rawName) {
 		(person) => normalizeName(person.name) === userInput
 	);
 
-	if (userInput === '' || !userInput) {
-		showMemberWarning('Enter a Name');
+	if (!userInput) {
+		showMemberWarning('Enter a name.');
 		return;
 	}
 
 	if (alreadyEntered) {
-		showMemberWarning(
-			`${displayName(userInput)} is already entered on the Trip`
-		);
+		showMemberWarning(`${displayName(userInput)} is already on this trip.`);
 		return;
 	}
 
@@ -221,11 +240,11 @@ function removePerson(personId) {
 		stateObj.members.find((person) => person.id === personId)?.name ??
 		'Unknown';
 
-	//Checcking if the Person has a Balance
+	//Checking whether the person appears in any expense
 	const balanceCount = countExpensesFor(personId);
 
 	if (balanceCount > 0) {
-		//Returns if there is no Balance
+		//Block removal while they are still in an expense
 		showMemberWarning(
 			`${personIdName} is in ${balanceCount} ${pluralize(balanceCount, 'expense', 'expenses')}. Delete those expenses first.`
 		);
@@ -241,11 +260,11 @@ function removePerson(personId) {
 	}
 }
 
-//Rending People Chips from People Array
+//Rendering people chips from the members array
 function renderMemberChips() {
 	const memberPillRow = stateObj.members
 		.map((person) => {
-			return `<span data-person="${person.id}" class="flex items-center gap-2 pl-1 pr-3 py-1 rounded-full bg-indigo-50"><span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs flex items-center justify-center font-semibold">${escapeHTML(person.name.charAt(0).toUpperCase())}</span>${escapeHTML(person.name)} <button type="button" aria-label="Remove ${escapeHTML(person.name)}" class="text-slate-400 remove-person-button rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">×</button></span>`;
+			return `<span data-person="${person.id}" class="flex items-center gap-2 pl-1 pr-1.5 py-1 rounded-full bg-white/80 ring-1 ring-slate-200/80 text-sm font-medium"><span class="w-6 h-6 rounded-full ${avatarClass(person.id)} text-white text-xs flex items-center justify-center font-semibold">${escapeHTML(person.name.charAt(0).toUpperCase())}</span>${escapeHTML(person.name)} <button type="button" aria-label="Remove ${escapeHTML(person.name)}" class="remove-person-button w-6 h-6 inline-flex items-center justify-center rounded-full text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">×</button></span>`;
 		})
 		.join('');
 
@@ -280,7 +299,7 @@ function populateSplitCheckboxes() {
 			/>
 			<span class="flex items-center gap-2">
 				<span
-					class="w-5 h-5 rounded-full bg-slate-400 text-white text-[10px] flex items-center justify-center font-semibold"
+					class="w-5 h-5 rounded-full ${avatarClass(person.id)} text-white text-[10px] flex items-center justify-center font-semibold"
 					>${escapeHTML(person.name.charAt(0).toUpperCase())}</span
 				>${escapeHTML(person.name)}</span
 			>
@@ -343,24 +362,27 @@ function validateExpenseForm({
 	if (Number.isNaN(amount)) {
 		problems.push({
 			field: 'amount',
-			message: 'Enter an Amount Greater than Zero'
+			message: 'Enter an amount greater than zero.'
 		});
 	}
 
 	//Split People Rule
 	if (splitBetween.length < 1) {
-		problems.push({ field: 'split', message: 'Pick at least one person' });
+		problems.push({ field: 'split', message: 'Pick at least one person.' });
 	}
 
 	//Split Type Rule
 	if (splitType === 'custom') {
-		const customValues = Object.values(customAmounts, {});
+		const customValues = Object.values(customAmounts);
 		const hasBadValue = customValues.some(
 			(value) => !Number.isFinite(value) || value < 0
 		);
 
 		if (hasBadValue) {
-			problems.push({ field: 'custom', message: 'Enter amounts of 0 or more' });
+			problems.push({
+				field: 'custom',
+				message: 'Enter amounts of 0 or more.'
+			});
 		} else if (
 			!Number.isNaN(amount) &&
 			!splitCalculator.customSplitIsValid(amount, customAmounts)
@@ -403,7 +425,6 @@ const splitCalculator = (() => {
 
 	//Returned Function within Object
 	function customSplitIsValid(amount, customAmounts) {
-		// TODO: sum with reduce, compare with Math.abs(sum - amount) < 0.01
 		const customAmountValues = Object.values(customAmounts);
 		const sum = customAmountValues.reduce(
 			(accumulator, currentValue) => accumulator + currentValue,
@@ -434,13 +455,14 @@ function renderExpenseList() {
 	let rowsHTML;
 	if (stateObj.expenses.length === 0) {
 		rowsHTML = `<div class="flex flex-col items-center text-center gap-3 py-12 px-6">
-									<span class="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-100"></span>
+									<span class="w-12 h-12 rounded-2xl bg-indigo-50 ring-1 ring-indigo-100 text-indigo-500 flex items-center justify-center" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg></span>
 									<p class="text-xl font-bold">No expenses yet</p>
 									<p class="text-sm text-slate-500 max-w-xs">
 										Log the first thing someone paid for and balances start filling in.
 									</p>
 									<button
-										class="tab-btn mt-1 px-5 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold"
+										type="button"
+										class="tab-btn btn-primary mt-1"
 										data-target="screen-02"
 									>
 										Add expense
@@ -448,13 +470,14 @@ function renderExpenseList() {
 								</div>`;
 	} else if (visibleExpenses.length === 0) {
 		rowsHTML = `<div class="flex flex-col items-center text-center gap-3 py-12 px-6">
-									<span class="w-12 h-12 rounded-2xl bg-slate-50 border border-slate-200"></span>
+									<span class="w-12 h-12 rounded-2xl bg-slate-50 ring-1 ring-slate-200 text-slate-400 flex items-center justify-center" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
 									<p class="text-xl font-bold">Nothing matches these filters</p>
 									<p class="text-sm text-slate-500 max-w-xs">
 										Try a different person or category, or clear the filters to see every expense.
 									</p>
 									<button
-										class="clear-filters-btn mt-1 px-5 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+										type="button"
+										class="clear-filters-btn btn-quiet mt-1"
 									>
 										Clear filters
 									</button>
@@ -480,18 +503,18 @@ function renderExpenseList() {
 				// Row grid MUST match the static header grid in index.html exactly
 				return `<div
 									data-expense-id="${expense.id}"
-									class="grid grid-cols-[32px_minmax(0,1fr)_88px_120px] gap-3 px-5 py-3 min-h-[64px] border-t border-slate-100 items-center text-sm hover:bg-slate-50 transition-colors"
+									class="grid grid-cols-[32px_minmax(0,1fr)_88px_120px] gap-3 px-5 py-3 min-h-[64px] border-t border-slate-100 items-center text-sm hover:bg-white/50 transition-colors duration-700"
 								>
 									<span
-										class="w-8 h-8 rounded-full bg-slate-400 text-white text-xs flex items-center justify-center font-semibold"
+										class="w-8 h-8 rounded-full ${avatarClass(expense.paidBy)} text-white text-xs flex items-center justify-center font-semibold"
 										title="Paid by ${escapeHTML(payer?.name ?? 'Unknown')}"
 										>${escapeHTML(payer?.name?.charAt(0).toUpperCase() ?? 'U')}</span
 									>
 									<div class="min-w-0">
 										<p class="font-medium truncate">${descriptionText}</p>
 										<p class="flex items-center gap-2 mt-0.5 text-xs text-slate-500 min-w-0">
-											<span class="shrink-0 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600"
-												>${escapeHTML(initalCapString(expense.category))}</span
+											<span class="shrink-0 px-2 py-0.5 rounded-full ${categoryPillClass(expense.category)}"
+												>${escapeHTML(initialCapString(expense.category))}</span
 											>
 											<span class="truncate">${escapeHTML(payer?.name ?? 'Unknown')} paid · split with ${escapeHTML(splitNames)}</span>
 										</p>
@@ -526,7 +549,7 @@ function renderExpenseList() {
 }
 
 function getFilteredSortedExpenses() {
-	//Intialize Array for Filtering
+	//Start with every expense, then narrow it down
 	let filteredExpenses;
 
 	//Check The First Active Filter
@@ -556,7 +579,7 @@ function getFilteredSortedExpenses() {
 		});
 	}
 
-	//Speading Filtered Expenses to Sort Based on Date or Amount
+	//Copy before sorting so stateObj.expenses keeps its original order
 	if (stateObj.filters.sortBy.includes('date')) {
 		filteredExpenses =
 			stateObj.filters.sortBy === 'date-asc'
@@ -567,16 +590,13 @@ function getFilteredSortedExpenses() {
 			stateObj.filters.sortBy === 'amount-asc'
 				? [...filteredExpenses].sort((a, b) => a.amount - b.amount)
 				: [...filteredExpenses].sort((a, b) => b.amount - a.amount);
-	} else {
-		filteredExpenses = [...filteredExpenses];
 	}
 
 	return filteredExpenses;
 }
 
 function deleteExpense(expenseId) {
-	// TODO: filter it out, renderAll()
-	//Guard Clause
+	//If the expense being edited is deleted, reset the form first
 	if (stateObj.editingId === expenseId) resetExpenseForm();
 
 	const filteredExpenses = stateObj.expenses.filter(
@@ -630,8 +650,8 @@ function startEditingExpense(expenseId) {
 		}
 	});
 
-	elements.addExpenseHeading.textContent = 'Edit Changes';
-	elements.addExpenseButton.textContent = 'Save Changes';
+	elements.addExpenseHeading.textContent = 'Edit expense';
+	elements.addExpenseButton.textContent = 'Save changes';
 
 	setTimeout(() => {
 		elements.expenseDescription.focus();
@@ -642,7 +662,6 @@ function startEditingExpense(expenseId) {
 }
 
 function cancelEditingExpense() {
-	// TODO: reset form to "new expense" state
 	resetExpenseForm();
 }
 
@@ -661,7 +680,7 @@ function computeBalances() {
 		const payerCurrent = accumulator.get(expense.paidBy);
 		accumulator.set(expense.paidBy, payerCurrent + expense.amount);
 
-		//Retriving Shares
+		//Retrieving shares
 		const shareMembers = Object.keys(shares);
 
 		//Filters the Share List with Split Between
@@ -699,9 +718,15 @@ function renderBalances(balances) {
 
 	const balancesHTML = sortedBalanceArr
 		.map((row) => {
-			const isOwed = row.balance >= 0;
-			const amountText = `${isOwed ? '+' : '−'}${formatMoney(Math.abs(row.balance))}`;
-			const amountColorClass = isOwed ? 'text-emerald-700' : 'text-red-600';
+			const isOwed = row.balance > 0.005;
+			const owes = row.balance < -0.005;
+			const sign = isOwed ? '+' : owes ? '−' : '';
+			const amountText = `${sign}${formatMoney(Math.abs(row.balance))}`;
+			const amountColorClass = isOwed
+				? 'text-emerald-700'
+				: owes
+					? 'text-red-600'
+					: 'text-slate-400';
 			const barColorClass = isOwed ? 'bg-emerald-500' : 'bg-red-500';
 			const barWidth =
 				largestBalance === 0
@@ -751,8 +776,8 @@ function renderBalanceCards(balances) {
 	);
 
 	if (sortedBalanceArr.length < 1) {
-		elements.balancesCardsGrid.innerHTML = '';
-		elements.balancesSubtitle.innerHTML = 'Add people to see balances';
+		elements.balancesCardsGrid.innerHTML = `<p class="text-sm text-slate-400 sm:col-span-2 lg:col-span-4">Add people to see balances.</p>`;
+		elements.balancesSubtitle.textContent = 'No one is on this trip yet.';
 		elements.balancesSumBadge.textContent = `Sums to $0.00`;
 		return;
 	}
@@ -773,22 +798,22 @@ function renderBalanceCards(balances) {
 				statusLabel = 'owes';
 				statusPillClasses = 'bg-red-50 text-red-700';
 				statusTextClass = 'text-red-600';
-				balanceText = `-${formatMoney(Math.abs(card.balance))}`;
+				balanceText = `−${formatMoney(Math.abs(card.balance))}`;
 			} else {
 				statusLabel = 'settled';
 				statusPillClasses = 'bg-slate-100 text-slate-500';
 				statusTextClass = 'text-slate-400';
-				balanceText = `${formatMoney(0)}`;
+				balanceText = formatMoney(0);
 			}
 
 			return `<div
 							data-person="${card.id}"
-							class="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col gap-4"
+							class="glass rounded-3xl p-5 flex flex-col gap-4 transition duration-200 hover:-translate-y-0.5 hover:shadow-lg"
 						>
 							<div class="flex items-center justify-between gap-3">
 								<span class="flex items-center gap-2 min-w-0">
 									<span
-										class="shrink-0 w-8 h-8 rounded-full bg-slate-400 text-white text-sm flex items-center justify-center font-semibold"
+										class="shrink-0 w-8 h-8 rounded-full ${avatarClass(card.id)} text-white text-sm flex items-center justify-center font-semibold"
 										>${escapeHTML(card.name[0].toUpperCase())}</span
 									>
 									<span class="font-medium truncate">${escapeHTML(card.name)}</span>
@@ -819,16 +844,16 @@ function renderBalanceCards(balances) {
 	elements.balancesCardsGrid.innerHTML = cardBalanceHTML;
 
 	const owedCount = sortedBalanceArr.filter(
-		(expense) => expense.balance > 0.005
+		(row) => row.balance > 0.005
 	).length;
 	const owesCount = sortedBalanceArr.filter(
-		(expense) => expense.balance < -0.005
+		(row) => row.balance < -0.005
 	).length;
 
 	if (owedCount === 0 && owesCount === 0) {
-		elements.balancesSubtitle.textContent = `Everyone is settled`;
+		elements.balancesSubtitle.textContent = 'Everyone is settled.';
 	} else {
-		elements.balancesSubtitle.textContent = `${owedCount} ${pluralize(owedCount, 'person is', 'people are')} owed, ${owesCount} ${pluralize(owesCount, 'owes', 'owe')}`;
+		elements.balancesSubtitle.textContent = `${owedCount} ${pluralize(owedCount, 'person is', 'people are')} owed, ${owesCount} ${pluralize(owesCount, 'owes', 'owe')}.`;
 	}
 
 	const sum = sortedBalanceArr.reduce((acc, row) => {
@@ -847,7 +872,7 @@ function computeSettlements(balancesMap) {
 		balance
 	})).filter((person) => Math.abs(person.balance) > 0.01);
 
-	//Filter Out All Members with $0 Balance
+	//Sort biggest creditor first, biggest debtor last
 	const sortedBalances = [...mainBalances];
 	sortedBalances.sort((a, b) => b.balance - a.balance);
 
@@ -870,12 +895,12 @@ function computeSettlements(balancesMap) {
 		creditor.balance -= paymentAmount;
 		debtor.balance += paymentAmount;
 
-		//Checkes to See If Credit Still Owes and Removes if Not
+		//Remove the creditor once they are fully paid
 		if (Math.abs(creditor.balance) < 0.01) {
 			sortedBalances.shift();
 		}
 
-		//Checks to See If Debtor Still Owes and Pops If Not
+		//Remove the debtor once they have paid everything
 		if (Math.abs(debtor.balance) < 0.01) {
 			sortedBalances.pop();
 		}
@@ -885,37 +910,36 @@ function computeSettlements(balancesMap) {
 }
 
 function renderSettleUp(balances) {
-	// TODO: render computeSettlements(computeBalances()); toggle empty state
 	const payments = computeSettlements(balances);
 
 	let settleHTML;
 
 	if (payments.length === 0) {
 		settleHTML = `<div class="flex flex-col items-center text-center gap-3 py-12 px-6">
-										<span class="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-100"></span>
+										<span class="w-12 h-12 rounded-2xl bg-emerald-50 ring-1 ring-emerald-100 text-emerald-600 flex items-center justify-center" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg></span>
 										<p class="text-xl font-bold">Everyone's square</p>
 										<p class="text-sm text-slate-500 max-w-xs">
-											All balances are 0.00. Nothing left to settle for this trip.
+											All balances are $0.00. Nothing left to settle for this trip.
 										</p>
 									</div>`;
 	} else {
 		settleHTML = payments
 			.map((payment) => {
-				const fromName = stateObj.members.find(
-					(person) => payment.from === person.id
-				)?.name;
-				const toName = stateObj.members.find(
-					(person) => payment.to === person.id
-				)?.name;
+				const fromName =
+					stateObj.members.find((person) => payment.from === person.id)?.name ??
+					'Unknown';
+				const toName =
+					stateObj.members.find((person) => payment.to === person.id)?.name ??
+					'Unknown';
 
-				return `<div class="grid grid-cols-[1fr_32px_1fr_auto] gap-3 items-center px-5 py-4 border-t border-slate-100 first:border-t-0">
+				return `<div class="grid grid-cols-[1fr_32px_1fr_auto] gap-3 items-center px-5 py-4 border-t border-slate-100 first:border-t-0 hover:bg-white/40 transition-colors">
 					<span class="flex items-center gap-2 min-w-0">
-						<span class="shrink-0 w-8 h-8 rounded-full bg-slate-400 text-white flex items-center justify-center font-semibold">${escapeHTML(fromName.charAt(0))}</span>
+						<span class="shrink-0 w-8 h-8 rounded-full ${avatarClass(payment.from)} text-white flex items-center justify-center font-semibold">${escapeHTML(fromName.charAt(0))}</span>
 						<span class="truncate">${escapeHTML(fromName)}</span>
 					</span>
 					<span class="text-center text-indigo-600" aria-hidden="true">→</span>
 					<span class="flex items-center gap-2 min-w-0">
-						<span class="shrink-0 w-8 h-8 rounded-full bg-slate-400 text-white flex items-center justify-center font-semibold">${escapeHTML(toName.charAt(0))}</span>
+						<span class="shrink-0 w-8 h-8 rounded-full ${avatarClass(payment.to)} text-white flex items-center justify-center font-semibold">${escapeHTML(toName.charAt(0))}</span>
 						<span class="truncate">${escapeHTML(toName)}</span>
 					</span>
 					<span class="text-right font-bold text-xl tabular-nums">${formatMoney(payment.amount)}</span>
@@ -927,13 +951,13 @@ function renderSettleUp(balances) {
 	elements.settleUpList.innerHTML = settleHTML;
 
 	const paymentCount = payments.length;
-	const moneyMoved = payments.reduce((acc, sum) => {
-		return acc + sum.amount;
+	const moneyMoved = payments.reduce((acc, payment) => {
+		return acc + payment.amount;
 	}, 0);
 	const introText =
-		payments.length === 0
-			? 'Everyone is square, nothing to settle'
-			: `${paymentCount} ${pluralize(paymentCount, 'payment clears', 'payments clear')} the trip`;
+		paymentCount === 0
+			? 'Everyone is square. Nothing to settle.'
+			: `${paymentCount} ${pluralize(paymentCount, 'payment clears', 'payments clear')} the trip. The largest creditor is matched with the largest debtor, repeatedly, until everyone is square.`;
 
 	elements.settleUpPaymentCount.textContent = paymentCount;
 	elements.settleUpMoneyMoved.textContent = formatMoney(moneyMoved);
@@ -962,7 +986,7 @@ function renderFilterSummary(visibleExpenses) {
 	}
 
 	if (stateObj.filters.category !== 'all') {
-		expenseLabels.push(initalCapString(stateObj.filters.category));
+		expenseLabels.push(initialCapString(stateObj.filters.category));
 	}
 
 	if (expenseLabels.length === 0) {
@@ -974,7 +998,6 @@ function renderFilterSummary(visibleExpenses) {
 }
 
 function populateFilterDropdowns() {
-	// TODO: rebuild #filterByPerson / #filterByCategory options
 	const allSelectOption = `<option value="all">Person: All</option>`;
 
 	const filterDropdowns = stateObj.members
@@ -1076,7 +1099,7 @@ function renderSummary() {
 
 	elements.summaryTopSpenderDetail.textContent =
 		topSpenderCount === 0
-			? 'No Expenses Yet'
+			? 'No expenses yet'
 			: `${formatMoney(topSpenderAmount)} across ${topSpenderCount} ${pluralize(topSpenderCount, 'expense', 'expenses')}`;
 	elements.summaryTotalSpent.textContent = totalCard;
 	elements.summaryTopSpender.textContent = topSpenderCard;
@@ -1098,14 +1121,15 @@ function renderCategoryBars(totalPerCategory, total) {
 	const container = elements.summaryCategoryBreakdown;
 
 	if (entries.length === 0) {
-		container.textContent = 'No Spending Yet!';
+		container.innerHTML =
+			'<p class="text-sm text-slate-400">No spending yet.</p>';
 		return;
 	}
 
 	const rowHTML = entries
 		.map(([category, amount], index) => {
 			const percent = Math.round((amount / total) * 100);
-			const label = initalCapString(category);
+			const label = initialCapString(category);
 			const colorClass =
 				CATEGORY_BAR_COLORS[index % CATEGORY_BAR_COLORS.length];
 
@@ -1126,15 +1150,12 @@ function renderCategoryBars(totalPerCategory, total) {
 
 function renderSpendVsShare(balances) {
 	if (stateObj.members.length === 0) {
-		elements.summarySpendVsShareRows.innerHTML =
-			'Add people to compare spend and share.';
+		elements.summarySpendVsShareRows.innerHTML = `<p class="text-sm text-slate-400 py-3">Add people to compare spend and share.</p>`;
 		return;
 	}
 
 	const paidBy = computeSummary().paidByPerson;
 	const ownShare = computeOwnShares();
-
-	console.log(paidBy, ownShare);
 
 	const rowObjects = stateObj.members
 		.map((member) => {
@@ -1148,25 +1169,23 @@ function renderSpendVsShare(balances) {
 		})
 		.sort((a, b) => b.net - a.net);
 
-	console.log(rowObjects);
-
 	const rowHTML = rowObjects
 		.map((row) => {
 			let netClass;
 			let netText;
 
 			if (row.net > 0.005) {
-				netText = `+ ${formatMoney(Math.abs(row.net))}`;
+				netText = `+${formatMoney(Math.abs(row.net))}`;
 				netClass = 'text-emerald-700';
 			} else if (row.net < -0.005) {
-				netText = `- ${formatMoney(Math.abs(row.net))}`;
+				netText = `−${formatMoney(Math.abs(row.net))}`;
 				netClass = 'text-red-600';
 			} else {
-				netText = `${formatMoney(0)}`;
+				netText = formatMoney(0);
 				netClass = 'text-slate-400';
 			}
 
-			return `<div class="grid grid-cols-[1fr_80px_80px_70px] gap-2 py-2.5 border-b border-slate-100 			last:border-b-0 text-sm items-center">
+			return `<div class="grid grid-cols-[1fr_80px_80px_70px] gap-2 py-2.5 border-b border-slate-100 last:border-b-0 text-sm items-center">
 					<span class="truncate font-medium">${escapeHTML(row.name)}</span>
 					<span class="text-right tabular-nums">${formatMoney(row.paid)}</span>
 					<span class="text-right tabular-nums">${formatMoney(row.share)}</span>
@@ -1191,7 +1210,7 @@ function buildShareText() {
 
 	//Header Lines
 	lines.push(
-		`${initalCapString(stateObj.tripName) || 'Untitled Trip'} — ${expenseCount} ${pluralize(expenseCount, 'expense', 'expenses')} — ${memberCount} ${pluralize(memberCount, 'person', 'people')}`
+		`${stateObj.tripName || 'Untitled Trip'} — ${expenseCount} ${pluralize(expenseCount, 'expense', 'expenses')}, ${memberCount} ${pluralize(memberCount, 'person', 'people')}`
 	);
 
 	lines.push(
@@ -1216,7 +1235,7 @@ function buildShareText() {
 	lines.push('SETTLE UP');
 
 	if (payments.length === 0) {
-		lines.push('  Everyone is Square');
+		lines.push('  Everyone is square.');
 	} else {
 		payments.forEach((payment) => {
 			//Finding Names based on the IDs in the payment array
@@ -1225,7 +1244,7 @@ function buildShareText() {
 				'Unknown';
 			const toName =
 				stateObj.members.find((member) => member.id === payment.to)?.name ??
-				'Unkown';
+				'Unknown';
 			lines.push(`  ${fromName} → ${toName} ${formatMoney(payment.amount)}`);
 		});
 	}
@@ -1278,7 +1297,7 @@ function renderAll() {
 	renderBalanceCards(balances);
 }
 
-/* ==================== RENDER ORCHESTRATION ==================== */
+/* ==================== EVENT HANDLERS ==================== */
 
 function handleAddPerson() {
 	const rawText = elements.setupMemberName.value;
@@ -1307,8 +1326,6 @@ function handleSplitTypeChange() {
 }
 
 function handleExpenseFormSubmit(event) {
-	//Initalizing New Expense Object
-
 	const amountText = elements.expenseAmount.value;
 	const splitType = elements.splitCustomRadio.checked ? 'custom' : 'equal';
 	const splitBetween = getCheckedSplitPersonIds();
@@ -1366,8 +1383,15 @@ function handleExpenseFormSubmit(event) {
 		stateObj.expenses = [...stateObj.expenses, newExpense];
 	}
 
+	//Remember which row to highlight before the form resets editingId
+	const savedId = stateObj.editingId ?? newExpense.id;
+
 	resetExpenseForm();
 	renderAll();
+
+	//Smoother flow: jump to the list and briefly highlight the saved row
+	if (typeof showScreen === 'function') showScreen('screen-03');
+	flashExpenseRow(savedId);
 }
 
 function handleMemberListClick(event) {
@@ -1436,8 +1460,8 @@ function hideMemberWarning() {
 	elements.setupMemberWarning.classList.add('hidden');
 }
 
-function initalCapString(name) {
-	if (!name) return;
+function initialCapString(name) {
+	if (!name) return '';
 	return name
 		.toLowerCase()
 		.split(' ')
@@ -1462,6 +1486,28 @@ function escapeHTML(text) {
 		.replace(/>/g, '&gt;')
 		.replace(/"/g, '&quot;')
 		.replace(/'/g, '&#39;');
+}
+
+//Same person = same avatar colour on every screen
+function avatarClass(personId) {
+	const index = stateObj.members.findIndex((person) => person.id === personId);
+	return index === -1
+		? 'bg-slate-400'
+		: AVATAR_COLORS[index % AVATAR_COLORS.length];
+}
+
+function categoryPillClass(category) {
+	return CATEGORY_PILL_CLASSES[category] ?? CATEGORY_PILL_CLASSES.general;
+}
+
+//Briefly tint a row so the user can see what just changed
+function flashExpenseRow(expenseId) {
+	const row = elements.expensesRows.querySelector(
+		`div[data-expense-id="${expenseId}"]`
+	);
+	if (!row) return;
+	row.classList.add('bg-indigo-50');
+	setTimeout(() => row.classList.remove('bg-indigo-50'), 1200);
 }
 
 function pluralize(count, singular, plural) {
@@ -1527,7 +1573,7 @@ function showFormErrors(problems) {
 		elements.expenseShortfallRow.classList.remove('hidden');
 	}
 
-	elements.expenseProblemsText.textContent = `${problems.length} problem(s) to fix`;
+	elements.expenseProblemsText.textContent = `${problems.length} ${pluralize(problems.length, 'problem', 'problems')} to fix`;
 
 	elements.expenseProblemsLabel.classList.remove('hidden');
 }
@@ -1544,7 +1590,7 @@ function buildExpense({
 	return {
 		id: crypto.randomUUID(),
 		createdAt: Date.now(),
-		description: description || 'Untitled Expense',
+		description: description,
 		amount: amount,
 		paidBy: paidBy,
 		category: category,
@@ -1560,8 +1606,8 @@ function resetExpenseForm() {
 	elements.expenseAmount.value = '';
 	elements.splitEqualRadio.checked = true;
 	stateObj.editingId = null;
-	elements.addExpenseHeading.textContent = 'Add Expense';
-	elements.addExpenseButton.textContent = 'Save Expense';
+	elements.addExpenseHeading.textContent = 'Add expense';
+	elements.addExpenseButton.textContent = 'Save expense';
 	clearFormErrors();
 	syncSplitUI();
 }
@@ -1587,7 +1633,7 @@ function updateSplitPreview() {
 		'.split-person-share'
 	);
 	shareCells.forEach((cell) => {
-		cell.textContent = '-';
+		cell.textContent = '—';
 	});
 
 	//Getting Totals and IDs
@@ -1691,7 +1737,7 @@ function wireSetupEvents() {
 	elements.setupMemberName.addEventListener('keydown', handleMemberNameKey);
 	elements.tripName.addEventListener('input', handleTripNameInput);
 
-	//Deleting a Member from Expense
+	//Removing a person (delegated to the chip list)
 	elements.memberListContainer.addEventListener('click', handleMemberListClick);
 }
 
@@ -1715,7 +1761,7 @@ function wireExpenseFormEvents() {
 
 //Event Listeners for List Events
 function wireExpenseListEvents() {
-	// Removes Expenses
+	// Edit, delete and clear-filters buttons (delegated)
 	elements.expensesRows.addEventListener('click', handleExpenseRowClick);
 }
 

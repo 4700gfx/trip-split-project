@@ -40,6 +40,11 @@
 			html {
 				-webkit-font-smoothing: antialiased;
 			}
+			@media (prefers-reduced-motion: no-preference) {
+				html {
+					scroll-behavior: smooth;
+				}
+			}
 			body {
 				@apply font-sans text-slate-900 min-h-screen;
 				background-color: #f4f6fb;
@@ -153,8 +158,13 @@
 			.btn-primary:hover {
 				filter: brightness(1.06);
 			}
-			.btn-primary:active {
+			.btn-primary:active,
+			.btn-quiet:active {
 				transform: translateY(1px);
+			}
+			.btn-primary:disabled {
+				opacity: 0.6;
+				cursor: not-allowed;
 			}
 			.btn-quiet {
 				@apply inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white/70 px-5 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-white;
@@ -197,6 +207,15 @@
 			}
 			.review-pill[aria-current='page'] {
 				@apply bg-slate-900 text-white border-slate-900;
+			}
+
+			/* Smoother colour changes on every nav button */
+			.nav-link,
+			.review-pill {
+				transition:
+					background-color 0.2s,
+					color 0.2s,
+					box-shadow 0.2s;
 			}
 
 			/* Soften the dividers script.js injects inside glass panels */
@@ -812,12 +831,13 @@
 									class="hidden px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-medium ring-1 ring-indigo-100"
 								></span>
 								<span id="expensesFilterSummary" class="num"></span>
-								<a
+								<button
+									type="button"
 									id="expensesClearAllLink"
-									href="#"
-									class="ml-auto text-indigo-600 font-medium hover:text-indigo-500"
-									>Clear all</a
+									class="ml-auto rounded text-indigo-600 font-medium hover:text-indigo-500 transition-colors"
 								>
+									Clear all
+								</button>
 							</div>
 						</div>
 						<div id="expensesList" class="glass rounded-3xl overflow-hidden">
@@ -882,20 +902,19 @@
 						<h2 class="text-[28px] leading-tight font-semibold display">
 							Balances
 						</h2>
-						<!-- TODO (JS): "Net position per person across N expenses." -->
+						<!-- renderBalanceCards() sets this subtitle -->
 						<p id="balancesSubtitle" class="text-[15px] text-slate-500 mt-1">
 							Net position per person.
 						</p>
 					</div>
-					<!-- TODO (JS): "All balances sum to 0.00" -->
+					<!-- renderBalanceCards() sets this badge -->
 					<span
 						id="balancesSumBadge"
 						class="px-3 py-1.5 rounded-lg bg-white/70 ring-1 ring-white text-slate-600 text-sm font-medium num backdrop-blur"
 					></span>
 				</div>
 
-				<!-- TODO (JS): renderBalanceCards() — one card per member:
-				     name, net balance, "is owed"/"owes", Paid out, Own share, Expenses count -->
+				<!-- renderBalanceCards() rebuilds this grid, one card per person -->
 				<div
 					id="balancesCardsGrid"
 					class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
@@ -918,7 +937,7 @@
 							<h2 class="text-[28px] leading-tight font-semibold display">
 								Settle up
 							</h2>
-							<!-- TODO (JS): prepend "N payments clear the trip." -->
+							<!-- renderSettleUp() sets this intro -->
 							<p
 								id="settleUpIntro"
 								class="text-[15px] text-slate-500 mt-1 max-w-xl"
@@ -948,7 +967,7 @@
 
 					<div id="settleUpPlanQualityPanel" class="glass rounded-3xl p-6">
 						<p class="text-[15px] font-semibold mb-4">Plan quality</p>
-						<!-- TODO (JS): payments.length and the sum of payment amounts -->
+						<!-- renderSettleUp() fills these two values -->
 						<dl class="flex flex-col gap-2.5 text-sm">
 							<div class="flex justify-between">
 								<dt class="text-slate-500">Payments</dt>
@@ -1034,8 +1053,7 @@
 									><span class="text-right">Share</span
 									><span class="text-right">Net</span>
 								</div>
-								<!-- TODO (JS): renderSpendVsShare() — one row per member (Paid, Share, Net).
-								     Render into THIS container so the header above survives innerHTML. -->
+								<!-- renderSpendVsShare() rebuilds only this container, so the header above stays -->
 								<div id="summarySpendVsShareRows">
 									<p class="text-sm text-slate-400 py-3">
 										Per-person rows appear here.
@@ -1120,9 +1138,15 @@
 			// Active styling comes from aria-current (see .nav-link / .review-pill
 			// rules in the <style> block).
 			function showScreen(targetId) {
+				const current = document.querySelector('.screen.active');
+				const changed = !current || current.id !== targetId;
+
 				document
 					.querySelectorAll('.screen')
 					.forEach((s) => s.classList.toggle('active', s.id === targetId));
+
+				// Start each new screen at the top (smooth unless reduced motion is on)
+				if (changed) window.scrollTo({ top: 0 });
 
 				document.querySelectorAll('.nav-link, .review-pill').forEach((el) => {
 					if (el.dataset.target === targetId) {
@@ -1131,6 +1155,12 @@
 						el.removeAttribute('aria-current');
 					}
 				});
+
+				// On phones, slide the active pill into view in the scrolling nav
+				const activePill = document.querySelector(
+					'.review-pill[aria-current="page"]'
+				);
+				activePill?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 			}
 
 			document.addEventListener('click', (event) => {
