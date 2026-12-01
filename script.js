@@ -161,9 +161,16 @@ const elements = {
 	shareCopyButton: document.querySelector('#shareCopyBtn'),
 	shareCopiedBadge: document.querySelector('#shareCopiedBadge'),
 	shareFallbackWarning: document.querySelector('#shareFallbackWarning'),
+
 	balancesCardsGrid: document.querySelector('#balancesCardsGrid'),
 	balancesSubtitle: document.querySelector('#balancesSubtitle'),
-	balancesSumBadge: document.querySelector('#balancesSumBadge')
+	balancesSumBadge: document.querySelector('#balancesSumBadge'),
+
+	settleUpIntro: document.querySelector('#settleUpIntro'),
+	settleUpPaymentCount: document.querySelector('#settleUpPaymentCount'),
+	settleUpMoneyMoved: document.querySelector('#settleUpMoneyMoved'),
+
+	summarySpendVsShareRows: document.querySelector('#summarySpendVsShareRows')
 };
 
 const CATEGORY_BAR_COLORS = [
@@ -723,8 +730,6 @@ function renderBalanceCards(balances) {
 	const payer = computeSummary().paidByPerson;
 	const ownShare = computeOwnShares();
 
-	console.log(ownShare);
-
 	const balancesArr = Array.from(balances, ([id, balance]) => ({
 		id,
 		name:
@@ -736,7 +741,12 @@ function renderBalanceCards(balances) {
 		(a, b) => b.balance - a.balance
 	);
 
-	console.log(sortedBalanceArr);
+	if (sortedBalanceArr.length < 1) {
+		elements.balancesCardsGrid.innerHTML = '';
+		elements.balancesSubtitle.innerHTML = 'Add people to see balances';
+		elements.balancesSumBadge.textContent = `Sums to $0.00`;
+		return;
+	}
 
 	const cardBalanceHTML = sortedBalanceArr
 		.map((card) => {
@@ -798,6 +808,25 @@ function renderBalanceCards(balances) {
 		.join('');
 
 	elements.balancesCardsGrid.innerHTML = cardBalanceHTML;
+
+	const owedCount = sortedBalanceArr.filter(
+		(expense) => expense.balance > 0.005
+	).length;
+	const owesCount = sortedBalanceArr.filter(
+		(expense) => expense.balance < -0.005
+	).length;
+
+	if (owedCount === 0 && owesCount === 0) {
+		elements.balancesSubtitle.textContent = `Everyone is settled`;
+	} else {
+		elements.balancesSubtitle.textContent = `${owedCount} ${pluralize(owedCount, 'person is', 'people are')} owed, ${owesCount} ${pluralize(owesCount, 'owes', 'owe')}`;
+	}
+
+	const sum = sortedBalanceArr.reduce((acc, row) => {
+		return acc + row.balance;
+	}, 0);
+
+	elements.balancesSumBadge.textContent = `Sums to ${formatMoney(sum)}`;
 }
 
 /* ==================== TRIP-7: SETTLE-UP ALGORITHM ==================== */
@@ -887,6 +916,19 @@ function renderSettleUp(balances) {
 	}
 
 	elements.settleUpList.innerHTML = settleHTML;
+
+	const paymentCount = payments.length;
+	const moneyMoved = payments.reduce((acc, sum) => {
+		return acc + sum.amount;
+	}, 0);
+	const introText =
+		payments.length === 0
+			? 'Everyone is square, nothing to settle'
+			: `${paymentCount} ${pluralize(paymentCount, 'payment clears', 'payments clear')} the trip`;
+
+	elements.settleUpPaymentCount.textContent = paymentCount;
+	elements.settleUpMoneyMoved.textContent = formatMoney(moneyMoved);
+	elements.settleUpIntro.textContent = introText;
 }
 
 /* ==================== TRIP-8: FILTERS ==================== */
@@ -1070,6 +1112,60 @@ function renderCategoryBars(totalPerCategory, total) {
 	container.innerHTML = rowHTML;
 }
 
+function renderSpendVsShare(balances) {
+	if (stateObj.members.length === 0) {
+		elements.summarySpendVsShareRows.innerHTML =
+			'Add people to compare spend and share.';
+		return;
+	}
+
+	const paidBy = computeSummary().paidByPerson;
+	const ownShare = computeOwnShares();
+
+	console.log(paidBy, ownShare);
+
+	const rowObjects = stateObj.members
+		.map((member) => {
+			return {
+				id: member.id,
+				name: member.name,
+				paid: paidBy[member.id] ?? 0,
+				share: ownShare[member.id] ?? 0,
+				net: balances.get(member.id) ?? 0
+			};
+		})
+		.sort((a, b) => b.net - a.net);
+
+	console.log(rowObjects);
+
+	const rowHTML = rowObjects
+		.map((row) => {
+			let netClass;
+			let netText;
+
+			if (row.net > 0.005) {
+				netText = `+ ${formatMoney(Math.abs(row.net))}`;
+				netClass = 'text-emerald-700';
+			} else if (row.net < -0.005) {
+				netText = `- ${formatMoney(Math.abs(row.net))}`;
+				netClass = 'text-red-600';
+			} else {
+				netText = `${formatMoney(0)}`;
+				netClass = 'text-slate-400';
+			}
+
+			return `<div class="grid grid-cols-[1fr_80px_80px_70px] gap-2 py-2.5 border-b border-slate-100 			last:border-b-0 text-sm items-center">
+					<span class="truncate font-medium">${row.name}</span>
+					<span class="text-right tabular-nums">${formatMoney(row.paid)}</span>
+					<span class="text-right tabular-nums">${formatMoney(row.share)}</span>
+					<span class="text-right tabular-nums font-semibold ${netClass}">${netText}</span>
+				</div>`;
+		})
+		.join('');
+
+	elements.summarySpendVsShareRows.innerHTML = rowHTML;
+}
+
 /* ==================== TRIP-11: SHARE / EXPORT ==================== */
 
 function buildShareText() {
@@ -1165,6 +1261,7 @@ function renderAll() {
 	renderBalances(balances);
 	renderSettleUp(balances);
 	renderSummary();
+	renderSpendVsShare(balances);
 	renderSharePreview();
 	renderBalanceCards(balances);
 }
