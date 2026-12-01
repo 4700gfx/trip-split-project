@@ -245,7 +245,7 @@ function removePerson(personId) {
 function renderMemberChips() {
 	const memberPillRow = stateObj.members
 		.map((person) => {
-			return `<span data-person="${person.id}" class="flex items-center gap-2 pl-1 pr-3 py-1 rounded-full bg-indigo-50"><span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs flex items-center justify-center font-semibold">${person.name.charAt(0).toUpperCase()}</span>${person.name} <span class="text-slate-400 remove-person-button">×</span></span>`;
+			return `<span data-person="${person.id}" class="flex items-center gap-2 pl-1 pr-3 py-1 rounded-full bg-indigo-50"><span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs flex items-center justify-center font-semibold">${escapeHTML(person.name.charAt(0).toUpperCase())}</span>${escapeHTML(person.name)} <button type="button" aria-label="Remove ${escapeHTML(person.name)}" class="text-slate-400 remove-person-button rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">×</button></span>`;
 		})
 		.join('');
 
@@ -260,7 +260,7 @@ function renderMemberChips() {
 function populatePayerDropdown() {
 	const expensePayers = stateObj.members
 		.map((person) => {
-			return `<option value='${person.id}'>${person.name}</option>`;
+			return `<option value='${person.id}'>${escapeHTML(person.name)}</option>`;
 		})
 		.join('');
 
@@ -273,6 +273,7 @@ function populateSplitCheckboxes() {
 			return `<div data-person-id="${person.id}" 
 		class="grid grid-cols-[28px_1fr_120px_80px] gap-3 px-4 py-3 border-t border-slate-100 items-center text-sm">
 			<input
+				aria-label="Split with ${escapeHTML(person.name)}"
 				type="checkbox"
 				class="split-person-checkbox w-4 h-4"
 				data-person-id="${person.id}"
@@ -280,10 +281,11 @@ function populateSplitCheckboxes() {
 			<span class="flex items-center gap-2">
 				<span
 					class="w-5 h-5 rounded-full bg-slate-400 text-white text-[10px] flex items-center justify-center font-semibold"
-					>${person.name.charAt(0).toUpperCase()}</span
-				>${person.name}</span
+					>${escapeHTML(person.name.charAt(0).toUpperCase())}</span
+				>${escapeHTML(person.name)}</span
 			>
 			<input
+				aria-label="Amount for ${escapeHTML(person.name)}"
 				type="text"
 				inputmode="decimal"
 				class="split-person-amount border border-slate-300 rounded-md px-2 py-1 bg-white w-full disabled:bg-slate-100 disabled:text-slate-400"
@@ -368,8 +370,8 @@ function validateExpenseForm({
 				customValues.reduce((acc, currentValue) => acc + currentValue, 0);
 			const message =
 				difference > 0
-					? `${difference.toFixed(2)} short`
-					: `${Math.abs(Number(difference.toFixed(2)))} over`;
+					? `${formatMoney(difference)} short`
+					: `${formatMoney(Math.abs(difference))} over`;
 			problems.push({ field: 'custom', message: message });
 		}
 	}
@@ -464,7 +466,9 @@ function renderExpenseList() {
 					(person) => expense.paidBy === person.id
 				);
 				// || (not ??) because a blank description is '' — falsy, but not null
-				const descriptionText = expense.description || 'Untitled expense';
+				const descriptionText = escapeHTML(
+					expense.description || 'Untitled expense'
+				);
 				// map + find + join: turn split ids into a readable list of names
 				const splitNames = expense.splitBetween
 					.map(
@@ -480,19 +484,19 @@ function renderExpenseList() {
 								>
 									<span
 										class="w-8 h-8 rounded-full bg-slate-400 text-white text-xs flex items-center justify-center font-semibold"
-										title="Paid by ${payer?.name ?? 'Unknown'}"
-										>${payer?.name?.charAt(0).toUpperCase() ?? 'U'}</span
+										title="Paid by ${escapeHTML(payer?.name ?? 'Unknown')}"
+										>${escapeHTML(payer?.name?.charAt(0).toUpperCase() ?? 'U')}</span
 									>
 									<div class="min-w-0">
 										<p class="font-medium truncate">${descriptionText}</p>
 										<p class="flex items-center gap-2 mt-0.5 text-xs text-slate-500 min-w-0">
 											<span class="shrink-0 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600"
-												>${initalCapString(expense.category)}</span
+												>${escapeHTML(initalCapString(expense.category))}</span
 											>
-											<span class="truncate">${payer?.name ?? 'Unknown'} paid · split with ${splitNames}</span>
+											<span class="truncate">${escapeHTML(payer?.name ?? 'Unknown')} paid · split with ${escapeHTML(splitNames)}</span>
 										</p>
 									</div>
-									<span class="text-right font-semibold tabular-nums">$${expense.amount.toFixed(2)}</span>
+									<span class="text-right font-semibold tabular-nums">${formatMoney(expense.amount)}</span>
 									<div class="flex items-center justify-end gap-1">
 										<button
 											type="button"
@@ -628,6 +632,11 @@ function startEditingExpense(expenseId) {
 
 	elements.addExpenseHeading.textContent = 'Edit Changes';
 	elements.addExpenseButton.textContent = 'Save Changes';
+
+	setTimeout(() => {
+		elements.expenseDescription.focus();
+	}, 0);
+
 	clearFormErrors();
 	syncSplitUI();
 }
@@ -691,7 +700,7 @@ function renderBalances(balances) {
 	const balancesHTML = sortedBalanceArr
 		.map((row) => {
 			const isOwed = row.balance >= 0;
-			const amountText = `${isOwed ? '+' : '−'}${Math.abs(row.balance).toFixed(2)}`;
+			const amountText = `${isOwed ? '+' : '−'}${formatMoney(Math.abs(row.balance))}`;
 			const amountColorClass = isOwed ? 'text-emerald-700' : 'text-red-600';
 			const barColorClass = isOwed ? 'bg-emerald-500' : 'bg-red-500';
 			const barWidth =
@@ -701,7 +710,7 @@ function renderBalances(balances) {
 
 			return `<div data-person="${row.id}">
 						<div class="flex justify-between mb-1">
-							<span>${row.name}</span>
+							<span>${escapeHTML(row.name)}</span>
 							<span class="font-semibold tabular-nums ${amountColorClass}">${amountText}</span>
 						</div>
 						<div class="h-2 rounded-full bg-slate-100">
@@ -723,7 +732,7 @@ function renderBalances(balances) {
 	}
 
 	const displaySum = Math.abs(balanceSum) < 0.005 ? 0 : balanceSum;
-	elements.expensesSidebarBalanceSum.textContent = `sums to ${displaySum.toFixed(2)}`;
+	elements.expensesSidebarBalanceSum.textContent = `sums to ${formatMoney(displaySum)}`;
 }
 
 function renderBalanceCards(balances) {
@@ -780,9 +789,9 @@ function renderBalanceCards(balances) {
 								<span class="flex items-center gap-2 min-w-0">
 									<span
 										class="shrink-0 w-8 h-8 rounded-full bg-slate-400 text-white text-sm flex items-center justify-center font-semibold"
-										>${card.name[0].toUpperCase()}</span
+										>${escapeHTML(card.name[0].toUpperCase())}</span
 									>
-									<span class="font-medium truncate">${card.name}</span>
+									<span class="font-medium truncate">${escapeHTML(card.name)}</span>
 								</span>
 								<span class="shrink-0 text-xs font-medium px-2 py-0.5 rounded-full ${statusPillClasses}"
 									>${statusLabel}</span
@@ -901,15 +910,15 @@ function renderSettleUp(balances) {
 
 				return `<div class="grid grid-cols-[1fr_32px_1fr_auto] gap-3 items-center px-5 py-4 border-t border-slate-100 first:border-t-0">
 					<span class="flex items-center gap-2 min-w-0">
-						<span class="shrink-0 w-8 h-8 rounded-full bg-slate-400 text-white flex items-center justify-center font-semibold">${fromName.charAt(0)}</span>
-						<span class="truncate">${fromName}</span>
+						<span class="shrink-0 w-8 h-8 rounded-full bg-slate-400 text-white flex items-center justify-center font-semibold">${escapeHTML(fromName.charAt(0))}</span>
+						<span class="truncate">${escapeHTML(fromName)}</span>
 					</span>
 					<span class="text-center text-indigo-600" aria-hidden="true">→</span>
 					<span class="flex items-center gap-2 min-w-0">
-						<span class="shrink-0 w-8 h-8 rounded-full bg-slate-400 text-white flex items-center justify-center font-semibold">${toName.charAt(0)}</span>
-						<span class="truncate">${toName}</span>
+						<span class="shrink-0 w-8 h-8 rounded-full bg-slate-400 text-white flex items-center justify-center font-semibold">${escapeHTML(toName.charAt(0))}</span>
+						<span class="truncate">${escapeHTML(toName)}</span>
 					</span>
-					<span class="text-right font-bold text-xl tabular-nums">$${payment.amount.toFixed(2)}</span>
+					<span class="text-right font-bold text-xl tabular-nums">${formatMoney(payment.amount)}</span>
 				</div>`;
 			})
 			.join('');
@@ -941,7 +950,7 @@ function renderFilterSummary(visibleExpenses) {
 		0
 	);
 
-	elements.expenseFilterSummary.textContent = `${visibleCount} of ${totalCount} expenses · $${shownTotal.toFixed(2)} shown`;
+	elements.expenseFilterSummary.textContent = `${visibleCount} of ${totalCount} expenses · ${formatMoney(shownTotal)} shown`;
 
 	const expenseLabels = [];
 
@@ -969,7 +978,10 @@ function populateFilterDropdowns() {
 	const allSelectOption = `<option value="all">Person: All</option>`;
 
 	const filterDropdowns = stateObj.members
-		.map((person) => `<option value="${person.id}">${person.name}</option>`)
+		.map(
+			(person) =>
+				`<option value="${person.id}">${escapeHTML(person.name)}</option>`
+		)
 		.join('');
 
 	const allOptions = allSelectOption.concat(filterDropdowns);
@@ -1099,7 +1111,7 @@ function renderCategoryBars(totalPerCategory, total) {
 
 			return `<div data-category="${category}" class="mb-5 last:mb-0">
 								<div class="flex justify-between text-sm mb-1.5">
-									<span class="font-medium">${label}</span>
+									<span class="font-medium">${escapeHTML(label)}</span>
 									<span class="text-slate-500 num">${formatMoney(amount)} · ${percent}%</span>
 								</div>
 								<div class="h-3 rounded-full bg-slate-900/[0.06]">
@@ -1155,7 +1167,7 @@ function renderSpendVsShare(balances) {
 			}
 
 			return `<div class="grid grid-cols-[1fr_80px_80px_70px] gap-2 py-2.5 border-b border-slate-100 			last:border-b-0 text-sm items-center">
-					<span class="truncate font-medium">${row.name}</span>
+					<span class="truncate font-medium">${escapeHTML(row.name)}</span>
 					<span class="text-right tabular-nums">${formatMoney(row.paid)}</span>
 					<span class="text-right tabular-nums">${formatMoney(row.share)}</span>
 					<span class="text-right tabular-nums font-semibold ${netClass}">${netText}</span>
@@ -1398,6 +1410,12 @@ function handleClearFiltersClick(event) {
 	clearFilters();
 }
 
+function handleGlobalKeydown(event) {
+	if (event.key !== 'Escape') return;
+	if (stateObj.editingId === null) return;
+	cancelEditingExpense();
+}
+
 /* ==================== HELPER FUNCTIONS ==================== */
 
 function normalizeName(raw) {
@@ -1433,6 +1451,17 @@ function formatMoney(amount) {
 		style: 'currency',
 		currency: 'USD'
 	});
+}
+
+//TRIP-10: Escape user text before it goes into innerHTML
+//& must be replaced first, or it would re-escape the &lt; etc. made below
+function escapeHTML(text) {
+	return String(text)
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;')
+		.replace(/'/g, '&#39;');
 }
 
 function pluralize(count, singular, plural) {
@@ -1677,6 +1706,7 @@ function wireExpenseFormEvents() {
 		'click',
 		cancelEditingExpense
 	);
+
 	elements.addExpenseSplitRows.addEventListener('change', syncSplitUI);
 	elements.expenseAmount.addEventListener('input', updateSplitPreview);
 	elements.expensePayer.addEventListener('change', updateSplitPreview);
@@ -1709,10 +1739,15 @@ function wireShareEvents() {
 	elements.shareCopyButton.addEventListener('click', handleCopySummary);
 }
 
+function wireKeyboardEvents() {
+	document.addEventListener('keydown', handleGlobalKeydown);
+}
+
 function wireEvents() {
 	wireSetupEvents();
 	wireExpenseFormEvents();
 	wireExpenseListEvents();
 	wireFilterEvents();
 	wireShareEvents();
+	wireKeyboardEvents();
 }
